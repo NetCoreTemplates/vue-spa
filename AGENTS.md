@@ -1,6 +1,6 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to AI Agents when working with code in this repository.
 
 ## Project Overview
 
@@ -25,121 +25,77 @@ This is a .NET 10.0 ServiceStack application with a Vue 3 SPA frontend. It demon
 - @servicestack/vue (ServiceStack Vue components)
 - Pinia (state management)
 
+## Skills
+
+Read the skill for the task before starting it, even if your tools don't load skills automatically:
+
+| Task | Skill |
+|---|---|
+| Add or change database tables, migrations, CRUD or query APIs | [autoquery](.claude/skills/autoquery/SKILL.md) |
+| Create, protect, call or test any other API | [servicestack-api](.claude/skills/servicestack-api/SKILL.md) |
+| Load or save data, forms, grids and auth in Vue | [servicestack-vue](.claude/skills/servicestack-vue/SKILL.md) |
+
+## Rules
+
+- Never edit `MyApp.Client/src/lib/dtos.ts`. It's generated from the C# DTOs when the .NET App starts
+- Use AutoQuery for CRUD and queries. Only write a Service for what it can't do
+- APIs without an auth attribute, like `[ValidateHasRole]`, are public
+- `client.api()` never throws. Check `api.succeeded` or `api.error` instead of using `try/catch`
+- Never edit a migration that others may have run. Add a new one
+- Use OrmLite for application data. Entity Framework is only for Identity tables
+
 ## Common Commands
 
-### Development
+Requires .NET 10 and Node 24.15 or later. Run each from the folder shown:
 
 ```bash
-# Start both .NET and Vite dev servers (from project root)
-dotnet watch
+cd MyApp && dotnet watch               # Start .NET and Vite at https://localhost:5001
+cd MyApp && npm run migrate            # Run new migrations (OrmLite and EF Core)
+cd MyApp && npm run rerun:last         # Revert and re-run the last migration, deleting its data
+cd MyApp && npm run ui:build           # Build Tailwind CSS for Razor Pages
 
-# After changing C# DTOs, restart .NET: TypeScript DTOs (dtos.ts) are regenerated on startup.
-# Manual regeneration is rarely needed (requires the .NET app to be running):
-cd MyApp.Client && npm run dtos
+dotnet test MyApp.Tests                # Backend tests
+
+cd MyApp.Client && npm install         # Install frontend dependencies
+cd MyApp.Client && npm run check       # Format, lint and type check
+cd MyApp.Client && npm run fmt         # Fix formatting
+cd MyApp.Client && npm run test:run    # Frontend tests
+cd MyApp.Client && npm run build       # Production build
 ```
 
-**Tailwind CSS (for Razor Pages):**
-```bash
-# Watch mode for styling (from MyApp directory)
-npm run ui:dev
+- If .NET can't configure HTTPS, run `dotnet dev-certs https`
+- Vite+ (`vp`) runs the dev server, build, tests, linter and formatter, configured in [vite.config.ts](MyApp.Client/vite.config.ts). There is no ESLint or Prettier
+- `vue-tsc` type checks `.vue` files and needs TypeScript 6. `npm run upgrade` holds back `typescript`, `vue-router`, `vue-tsc` and `unplugin-vue-markdown`, as newer versions break the build
 
-# Production build
-npm run ui:build
-```
+## Development Workflow
 
-**Full development setup:**
-Run .NET backend, Razor Pages and Node Vite dev server in parallel:
-```bash
-cd MyApp && dotnet watch
-```
+1. Start the App with `dotnet watch`
+2. Change the C# DTOs, Services or migrations
+3. Run new migrations, then restart .NET to update `dtos.ts`
+4. Change the Vue UI
+5. Before finishing, run `dotnet test MyApp.Tests`, `npm run check` and `npm run test:run`
 
-**Using tailwind in new Razor Pages:**
+Backend tests for real features should follow [BookingsTests.cs](MyApp.Tests/BookingsTests.cs), which runs the whole App in-memory with a new database.
 
-Terminal 2: `cd MyApp && npm run ui:dev` (Tailwind watch)
+### Development users
 
-### Testing
+Created with an empty database, all with the password `p@55wOrd`:
 
-**Backend:**
-```bash
-# Run all .NET tests
-cd MyApp.Tests && dotnet test
-```
+| User | Roles |
+|---|---|
+| `admin@email.com` | Admin, Manager, Employee |
+| `manager@email.com` | Manager, Employee |
+| `employee@email.com` | Employee |
+| `test@email.com` | None |
 
-**Frontend:**
-```bash
-# Frontend tests (Vitest via Vite+), import from 'vite-plus/test', mount components with @vue/test-utils
-cd MyApp.Client && npm run test        # Watch mode
-cd MyApp.Client && npm run test:ui     # UI mode
-cd MyApp.Client && npm run test:run    # Single run
-```
-
-### Frontend (Vue/Vite+)
-
-The frontend uses the [Vite+](https://viteplus.dev) toolchain (`vp` CLI): Vite 8 (Rolldown), Vitest, Oxlint and Oxfmt.
-All tool config (`lint`, `fmt`, `test`) lives in [vite.config.ts](MyApp.Client/vite.config.ts). There is no ESLint or Prettier.
-
-```bash
-cd MyApp.Client && npm run build       # vue-tsc type check + Vite+ build
-cd MyApp.Client && npm run check       # Format + lint + type check (run before committing)
-cd MyApp.Client && npm run lint        # Lint + type check .ts files only (Oxlint)
-cd MyApp.Client && npm run typecheck   # Type check .ts and .vue files (vue-tsc)
-cd MyApp.Client && npm run fmt         # Format all files, inc. .vue SFCs (Oxfmt)
-```
-
-Oxlint lints the `<script>` blocks of `.vue` files, but its TypeScript Go type check doesn't understand `.vue` SFCs,
-so `npm run check` and `npm run build` also run `vue-tsc -b`. This keeps TypeScript on 6.x, since `vue-tsc` needs the
-TypeScript compiler API that TypeScript 7 doesn't ship.
-
-Generated files (`src/lib/dtos.ts`, `src/typed-router.d.ts`, `components.d.ts`) and markdown content (`src/**/*.md`)
-are excluded from lint and format.
-
-**Updating dependencies:**
-```bash
-cd MyApp.Client && npm run outdated    # List outdated packages
-cd MyApp.Client && npm run upgrade     # Bump to latest, then run check, test:run and build
-```
-
-`upgrade` holds back the Vite+ pins (`vite`, `vite-plus`, `@vitest/ui`), which are upgraded together with
-`npx --package=vite-plus@<version> vp migrate --no-interactive`, as well as `typescript` (TS 7 breaks `vue-tsc`),
-`vue-router` (`@servicestack/vue` depends on vue-router 4), `vue-tsc` (pinned to 3.3.13, see
-[vuejs/language-tools#6322](https://github.com/vuejs/language-tools/issues/6322)) and `unplugin-vue-markdown`
-(v30+ replaces markdown-it, used by [vite.config.markdown.ts](MyApp.Client/vite.config.markdown.ts)).
-
-### Database Migrations
-```bash
-# Run all migrations (both EF Core and OrmLite)
-cd MyApp && npm run migrate
-
-# Entity Framework migrations (for changes to Identity tables)
-dotnet ef migrations add MigrationName
-dotnet ef database update
-
-# Revert last migration
-cd MyApp && npm run revert:last
-
-# Drop and re-run last migration (useful during development)
-cd MyApp && npm run rerun:last
-```
-
-### AutoQuery CRUD Development (using okai)
-
-```bash
-# Create new AutoQuery CRUD feature with TypeScript data model
-npx okai init Table
-
-# Regenerate C# AutoQuery APIs and DB migration from .d.ts model
-npx okai Table.d.ts
-
-# Remove AutoQuery feature and all generated code
-npx okai rm Table.d.ts
-```
+To call a protected API with `curl`, see Verify in the [servicestack-api](.claude/skills/servicestack-api/SKILL.md) skill.
 
 ## Architecture
 
 ### Hybrid Development/Production Model
 
 **Development Mode:**
-- `dotnet watch` from MyApp starts .NET (port 5001) and Vite dev server (port 5173), accessible via `https://127.0.0.1:5173`
+- `dotnet watch` from MyApp starts .NET (port 5001) and Vite dev server (port 5173), accessible via `https://localhost:5001`
 - ASP.NET Core proxies requests to Vite dev server via `NodeProxy` (configured in [Program.cs](MyApp/Program.cs#L41))
 - Hot Module Replacement (HMR) enabled via WebSocket proxying using `MapNotFoundToNode`, `MapViteHmr`, `RunNodeProcess`, `MapFallbackToNode` in [Program.cs](MyApp/Program.cs)
 
@@ -176,23 +132,23 @@ MyApp.Client/                  # Vue Frontend
 │   ├── layouts/               # Layout components (default, admin, empty)
 │   ├── components/            # Reusable Vue components
 │   ├── stores/                # Pinia stores
-├── assets/
-│   ├── img/                   # App images
-│   ├── styles/                # Tailwind CSS styles
-├── dtos.ts                    # Auto-generated from C# on .NET App startup
+│   ├── assets/                # Images and Tailwind CSS styles
+│   └── lib/
+│       ├── dtos.ts            # Auto-generated from C# on .NET App startup
+│       ├── gateway.ts         # ServiceStack JsonServiceClient and route guards
+│       └── auth.ts            # Auth state
 └── vite.config.ts             # Vite+ config: dev/build, lint, fmt, test
 
 MyApp.ServiceModel/            # DTOs & API contracts
-├── *.cs                       # C# Request/Response DTOs
-├── api.d.ts                   # TypeScript data models Schema
-└── *.d.ts                     # TypeScript data models for okai code generation
+└── *.cs                       # C# data models and Request/Response DTOs
 
 MyApp.ServiceInterface/        # Service implementations
 ├── Data/                      # EF Core DbContext and Identity models
 └── *Services.cs               # ServiceStack service implementations
 
 MyApp.Tests/                   # .NET tests (NUnit)
-├── IntegrationTest.cs         # API integration tests
+├── TestApp.cs                 # Runs the real App in-memory for tests
+├── BookingsTests.cs           # Example API integration tests
 └── MigrationTasks.cs          # Migration task runner
 
 config/
@@ -203,29 +159,6 @@ config/
     ├── build-container.yml    # Container image build
     └── release.yml            # Production deployment with Kamal
 ```
-
-## Frontend Specifics
-
-### Routing
-Uses unplugin-vue-router for file-based routing:
-- `src/pages/index.vue` → `/`
-- `src/pages/about.md` → `/about` (markdown becomes Vue component)
-- `src/pages/admin/bookings.vue` → `/admin/bookings`
-- `src/pages/posts/[slug].vue` → `/posts/:slug` (dynamic routes)
-
-### Markdown Support
-Markdown files in `src/pages/` and `src/_posts/` are converted to Vue components:
-- Uses unplugin-vue-markdown with markdown-it
-- Supports frontmatter, Prism syntax highlighting, and custom containers
-- Configuration in [vite.config.markdown.ts](MyApp.Client/vite.config.markdown.ts)
-
-### ServiceStack Vue Components
-The `@servicestack/vue` library provides pre-built components:
-- `<DataGrid>`: AutoQuery data grids with sorting/filtering
-- `<AutoQueryGrid>`: Full-featured CRUD grid
-- Forms, inputs, and auth components
-
-Reference: Browse [src/pages/](MyApp.Client/src/pages/) for usage examples.
 
 ### Database Architecture
 
@@ -239,130 +172,42 @@ Both use the same SQLite database by default (`App_Data/app.db`). Connection str
 - `MyApp/Migrations/20240301000000_CreateIdentitySchema.cs` - EF Core migration for Identity
 - `MyApp/Migrations/Migration1000.cs` - OrmLite migration for app tables (e.g., Booking)
 
-Run `npm run migrate` to execute both.
+Run `npm run migrate` to execute both. The App only runs them by itself when the database is empty. For changes to Identity tables use `dotnet ef migrations add <Name>` in `MyApp`.
 
 ### Authentication Flow
 
 1. ASP.NET Core Identity handles user registration/login via Razor Pages at `/Identity/*` routes
 2. ServiceStack AuthFeature integrates with Identity via `IdentityAuth.For<ApplicationUser>()` in [Configure.Auth.cs](MyApp/Configure.Auth.cs)
 3. Custom claims added via `AdditionalUserClaimsPrincipalFactory` and `CustomUserSession`
-4. ServiceStack services use `[ValidateIsAuthenticated]` and `[ValidateHasRole]` attributes for authorization (see [Bookings.cs](MyApp.ServiceModel/Bookings.cs))
+4. ServiceStack APIs use `[ValidateIsAuthenticated]` and `[ValidateHasRole]` attributes for authorization (see [Bookings.cs](MyApp.ServiceModel/Bookings.cs))
 
-### ServiceStack .NET APIs
+### Routing
 
-ServiceStack APIs adopt a [DTOs-first approach utilizing message-based APIs](https://docs.servicestack.net/api-design). To create ServiceStack APIs create all related DTOs used in the API (aka Service Contracts) into a single file in the `MyApp.ServiceModel` project, e.g:
+- `/api/*` → ServiceStack APIs
+- `/Identity/*` → ASP.NET Core Identity Razor Pages, styled with `MyApp/tailwind.input.css`
+- `/ui/*` → API Explorer
+- `/admin-ui/*` → Admin UI for users and database (requires Admin role)
+- `/up` → Health check
+- All other routes → Vue SPA
 
-```csharp
-//MyApp.ServiceModel/Bookings.cs
+### Background Jobs
 
-public class GetBooking : IGet, IReturn<GetBookingResponse>
-{
-    [ValidateGreaterThan(0)]
-    public int Id { get; set; }
-}
-public class GetBookingResponse
-{
-    public Booking? Result { get; set; }
-    public ResponseStatus? ResponseStatus { get; set; }
-}
-```
+Configured in [Configure.BackgroundJobs.cs](MyApp/Configure.BackgroundJobs.cs). Jobs are commands that implement `IAsyncCommand<T>`.
 
-The response type of an API should be specified in the `IReturn<Response>` marker interface. APIs which don't return a response should implement `IReturnVoid` instead.
+## Frontend
 
-By convention, APIs return single results in a `T? Result` property, APIs returns multiple results of the same type in a `List<T> Results` property. Otherwise APIs returning results of different types should use intuitive property names in a flat structured Response DTO for simplicity.
+### Pages
+Uses unplugin-vue-router for file-based routing:
+- `src/pages/index.vue` → `/`
+- `src/pages/about.md` → `/about` (markdown becomes Vue component)
+- `src/pages/admin/bookings.vue` → `/admin/bookings`
+- `src/pages/posts/[slug].vue` → `/posts/:slug` (dynamic routes)
 
-These C# Server DTOs are used to generate the TypeScript `dtos.ts`.
-
-#### Validating APIs
-
-Any API Errors are automatically populated in the `ResponseStatus` property, inc. [Declarative Validation Attributes](https://docs.servicestack.net/declarative-validation) like `[ValidateGreaterThan]` and `[ValidateNotEmpty]` which validate APIs and return any error responses in `ResponseStatus`.
-
-#### Protecting APIs
-
-The Type Validation Attributes below should be used to protect APIs:
-
-- `[ValidateIsAuthenticated]` - Only Authenticated Users
-- `[ValidateIsAdmin]` - Only Admin Users
-- `[ValidateHasRole]` - Only Authenticated Users assigned with the specified role
-- `[ValidateApiKey]` - Only Users with a valid API Key
-
-```csharp
-//MyApp.ServiceModel/Bookings.cs
-[ValidateHasRole("Employee")]
-public class CreateBooking : ICreateDb<Booking>, IReturn<IdResponse>
-{
-   //...
-}
-```
-
-#### Primary HTTP Method
-
-APIs have a primary HTTP Method which if not specified uses HTTP **POST**. Use `IGet`, `IPost`, `IPut`, `IPatch` or `IDelete` to change the HTTP Verb except for AutoQuery APIs which have implied verbs for each CRUD operation.
-
-#### API Implementations
-
-ServiceStack API implementations should be added to `MyApp.ServiceInterface/`:
-
-```csharp
-//MyApp.ServiceInterface/BookingServices.cs
-public class BookingServices(IAutoQueryDb autoQuery) : Service
-{
-    public object Any(GetBooking request)
-    {
-        return new GetBookingResponse {
-            Result = base.Db.SingleById<Booking>(request.Id)
-                ?? throw HttpError.NotFound("Booking does not exist")
-        };
-    }
-
-    // Example of overriding an AutoQuery API with a custom implementation 
-    public async Task<object> Any(QueryBookings request)
-    {
-        using var db = autoQuery.GetDb(request, base.Request);
-        var q = autoQuery.CreateQuery(request, base.Request, db);
-        return await autoQuery.ExecuteAsync(request, q, base.Request, db);        
-    }
-}
-```
-
-APIs can be implemented with **sync** or **async** methods using `Any` or its primary HTTP Method e.g. `Get`, `Post`. 
-The return type of an API implementation does not change behavior however returning `object` is recommended so its clear the Request DTO `IReturn<Response>` interface defines the APIs Response type and Service Contract.
-
-The ServiceStack `Service` base class has convenience properties like `Db` to resolve an Open `IDbConnection` for that API and `base.Request` to resolve the `IRequest` context. All other dependencies required by the API should use constructor injection in a Primary Constructor.
-
-A ServiceStack API typically returns the Response DTO defined in its Request DTO `IReturn<Response>` or an Error but can also return any raw [custom Return Type](https://docs.servicestack.net/service-return-types) like `string`, `byte[]`, `Stream`, `IStreamWriter`, `HttpResult` and `HttpError`.
-
-### AutoQuery CRUD Pattern
-
-ServiceStack's AutoQuery generates full CRUD APIs from declarative request DTOs. Example in [Bookings.cs](MyApp.ServiceModel/Bookings.cs):
-
-- `QueryBookings : QueryDb<Booking>`   → GET    /api/QueryBookings with filtering/sorting/paging
-- `CreateBooking : ICreateDb<Booking>` → POST   /api/CreateBooking
-- `UpdateBooking : IPatchDb<Booking>`  → PATCH  /api/UpdateBooking
-- `DeleteBooking : IDeleteDb<Booking>` → DELETE /api/DeleteBooking
-
-**No service implementation required** - AutoQuery handles it. Audit fields (`CreatedBy`, `ModifiedBy`, etc.) auto-populated via `[AutoApply(Behavior.AuditCreate)]` attributes.
-
-[AutoQuery CRUD Docs](https://react-templates.net/docs/autoquery/crud)
-
-### TypeScript DTO Generation
-
-`MyApp.Client/src/lib/dtos.ts` is regenerated automatically every time the .NET App starts (e.g. `dotnet run` or a `dotnet watch` restart).
-This is done by the `dtos` StartupTask registered in [Configure.StartupTasks.GenerateDtos.cs](MyApp/Configure.StartupTasks.GenerateDtos.cs).
-So after changing C# DTOs in `MyApp.ServiceModel/`, restarting the .NET Server is all that's needed, and the Vite dev server auto-reloads.
-
-Running `npm run dtos` manually is unnecessary, but it's available if needed. It calls the running .NET App's `/types/typescript` endpoint to update `dtos.ts`:
-```bash
-cd MyApp.Client && npm run dtos
-```
-
-### Use dtos in Vue:
-
-```typescript
-import { MyRequest } from '@/dtos'
-const client = useClient()
-const api = await client.api(new MyRequest({ name: 'World' }))
-```
+### Markdown Support
+Markdown files in `src/pages/` and `src/_posts/` are converted to Vue components:
+- Uses unplugin-vue-markdown with markdown-it
+- Supports frontmatter, Prism syntax highlighting, and custom containers
+- Configuration in [vite.config.markdown.ts](MyApp.Client/vite.config.markdown.ts)
 
 ### Adding a New Vue Page
 
@@ -377,234 +222,7 @@ meta:
 </route>
 ```
 
-### okai AutoQuery Code Generation
-
-The `npx okai` tool generates C# AutoQuery APIs and migrations from TypeScript data models (`.d.ts` files):
-
-1. **TypeScript data model** (`MyApp.ServiceModel/Bookings.d.ts`) defines the entity with decorators
-2. **C# AutoQuery APIs** (`MyApp.ServiceModel/Bookings.cs`) - auto-generated CRUD request/response DTOs
-3. **C# OrmLite migration** (`MyApp/Migrations/Migration1000.cs`) - auto-generated schema creation
-
-This enables rapid prototyping: edit the `.d.ts` model, run `npx okai Bookings.d.ts`, then `npm run migrate`.
-
-**Important:** The `.d.ts` files use special decorators (e.g., `@validateHasRole`, `@autoIncrement`) that map to C# attributes and .NET Types. The valid schema for these is defined in [api.d.ts](MyApp.ServiceModel/api.d.ts). Reference [Bookings.d.ts](MyApp.ServiceModel/Bookings.d.ts) for examples.
-
-### AutoQuery APIs
-
-[C# AutoQuery APIs](https://react-templates.net/docs/autoquery/querying) allow creating queryable C# APIs for RDBMS Tables with just a Request DTO definition, e.g:
-
-```csharp
-public class QueryBookings : QueryDb<Booking>
-{
-    public int? Id { get; set; }
-    public decimal? MinCost { get; set; }
-    public List<decimal>? CostBetween { get; set; }
-    public List<int>? Ids { get; set; }
-}
-```
-
-It uses these conventions to determine the behavior of each property filter:
-
-```csharp
-ImplicitConventions = new() {
-    {"%Above%",      "{Field} >  {Value}"},
-    {"Begin%",       "{Field} >  {Value}"},
-    {"%Beyond%",     "{Field} >  {Value}"},
-    {"%Over%",       "{Field} >  {Value}"},
-    {"%OlderThan",   "{Field} >  {Value}"},
-    {"%After%",      "{Field} >  {Value}"},
-    {"OnOrAfter%",   "{Field} >= {Value}"},
-    {"%From%",       "{Field} >= {Value}"},
-    {"Since%",       "{Field} >= {Value}"},
-    {"Start%",       "{Field} >= {Value}"},
-    {"%Higher%",     "{Field} >= {Value}"},
-    {"Min%",         "{Field} >= {Value}"},
-    {"Minimum%",     "{Field} >= {Value}"},
-    {"Behind%",      "{Field} <  {Value}"},
-    {"%Below%",      "{Field} <  {Value}"},
-    {"%Under%",      "{Field} <  {Value}"},
-    {"%Lower%",      "{Field} <  {Value}"},
-    {"%Before%",     "{Field} <  {Value}"},
-    {"%YoungerThan", "{Field} <  {Value}"},
-    {"OnOrBefore%",  "{Field} <= {Value}"},
-    {"End%",         "{Field} <= {Value}"},
-    {"Stop%",        "{Field} <= {Value}"},
-    {"To%",          "{Field} <= {Value}"},
-    {"Until%",       "{Field} <= {Value}"},
-    {"Max%",         "{Field} <= {Value}"},
-    {"Maximum%",     "{Field} <= {Value}"},
-
-    {"%GreaterThanOrEqualTo%", "{Field} >= {Value}"},
-    {"%GreaterThan%",          "{Field} >  {Value}"},
-    {"%LessThan%",             "{Field} <  {Value}"},
-    {"%LessThanOrEqualTo%",    "{Field} <= {Value}"},
-    {"%NotEqualTo",            "{Field} <> {Value}"},
-
-    {"%Like%",       "UPPER({Field}) LIKE UPPER({Value})"},
-    {"%In",          "{Field} IN ({Values})"},
-    {"%Ids",         "{Field} IN ({Values})"},
-    {"%Between%",    "{Field} BETWEEN {Value1} AND {Value2}"},
-    {"%HasAll",      "{Value} & {Field} = {Value}"},
-    {"%HasAny",      "{Value} & {Field} > 0"},
-
-    {"%IsNull",      "{Field} IS NULL"},
-    {"%IsNotNull",   "{Field} IS NOT NULL"},
-};
-```
-
-Each convention key includes `%` wildcards to define where a DataModel field names can appear, either as a Prefix, Suffix or both. The convention value describes the SQL filter that gets applied to the query when the property is populated.
-
-Properties that matches a DataModel field performs an exact query `{Field} = {Value}`, e.g:
-
-```typescript
-const api = client.api(new QueryBookings({ id:1 }))
-```
-
-As `MinCost` matches the `"Min%"` convention it applies the `Cost >= 100` filter to the query:
-
-```typescript
-const api = client.api(new QueryBookings({ minCost:100 }))
-```
-
-As `CostBetween` matches the `"%Between%"` convention it applies the `Cost BETWEEN 100 AND 200` filter to the query:
-
-```typescript
-const api = client.api(new QueryBookings({ costBetween:[100,200] }))
-```
-
-AutoQuery also matches on pluralized fields where `Ids` matches `Id` and applies the `Id IN (1,2,3)` filter:
-
-```typescript
-const api = client.api(new QueryBookings({ ids:[1,2,3] }))
-```
-
-Multiple Request DTO properties applies multiple **AND** filters, e.g:
-
-```typescript
-const api = client.api(new QueryBookings({ minCost:100, ids:[1,2,3] }))
-```
-
-Applies the `(Cost >= 100) AND (Id IN (1,2,3))` filter.
-
-## Key Conventions
-
-### API Client Usage
-
-Frontend code imports from `lib/gateway.ts`:
-
-```typescript
-import { QueryBookings } from '@/lib/dtos'
-
-private client = inject(JsonServiceClient);
-
-const response = await client.api(new QueryBookings())
-```
-
-The `client` is a configured `JsonServiceClient` pointing to `/api` (proxied to .NET backend).
-
-All .NET APIs are accessible by Request DTOs which implement either a `IReturn<ResponseType>` a `IReturnVoid` interface which defines the API Response, e.g:
-
-```typescript
-export class Hello implements IReturn<HelloResponse>, IGet
-{
-    public name: string;
-    public constructor(init?: Partial<Hello>) { (Object as any).assign(this, init); }
-}
-export class HelloResponse
-{
-    public result: string;
-    public constructor(init?: Partial<HelloResponse>) { (Object as any).assign(this, init); }
-}
-```
-
-### ServiceStack API Client Pattern
-
-All client `api`, `apiVoid` and `apiForm` methods **never throws exceptions** - it always returns an `ApiResult<T>` which contains either a **response** for successful responses or an **error** with a populated `ResponseStatus`, as such using `try/catch` around `client.api*` calls is always wrong as it implies it would throw an Exception, when it never does.
-
-The examples below show typical usage:
-
-The `api` and `apiVoid` APIs return an `ApiResult<Response>` which holds both successful and failed API Responses:
-
-```typescript
-const api = await client.api(new Hello({ name }))
-if (api.succeeded) {
-    console.log(`The API succeeded:`, api.response)
-} else if (api.error) {
-    console.log(`The API failed:`, api.error)
-}
-```
-
-The `apiForm` API can use a HTML Form's FormData for its Request Body together with an APIs **empty Request DTO**, e.g:
-
-```typescript
-const submit = async (e: Event) => {
-    const form = e.currentTarget as HTMLFormElement
-    const api = await client.apiForm(new CreateContact(), new FormData(form))
-    if (api.succeeded) {
-        console.log(`The API succeeded:`, api.response)
-    } else if (api.error) {
-        console.log(`The API failed:`, api.error)
-    }
-}
-```
-
-Using `apiForm` is required for multipart/form-data File Uploads.
-
-### Routing
-
-- `/api/*` → ServiceStack services
-- `/Identity/*` → ASP.NET Core Identity Razor Pages
-- `/ui/*` → ServiceStack API Explorer
-- `/admin-ui/*` → ServiceStack Admin UI (requires Admin role)
-- `/types/typescript` → ServiceStack .NET API TypeScript DTOs (for dtos.ts)
-- All other routes → Vite SPA (via fallback in dev/prod)
-
-### Razor Pages Integration
-
-The template includes Razor Pages for Identity UI (`/Identity` routes) that coexist with the Vue SPA. These use Tailwind CSS compiled from `MyApp/tailwind.input.css` to `MyApp/wwwroot/css/app.css`.
-
-### Environment Variables
-
-- `KAMAL_DEPLOY_HOST` - Production hostname for deployment
-
-### Background Jobs
-
-Configured in [Configure.BackgroundJobs.cs](MyApp/Configure.BackgroundJobs.cs) using `BackgroundsJobFeature`. Jobs are commands that implement `IAsyncCommand<T>`.
-
-## Development Workflow
-
-1. **Start dev servers:** `dotnet watch` (starts both .NET and Vite)
-2. **Make backend changes:** Edit C# files in `MyApp.ServiceModel` or `MyApp.ServiceInterface`
-3. **Restart .NET Server:** this also regenerates `dtos.ts` (`npm run dtos` isn't needed)
-4. **Use updated DTOs** from `@/lib/dtos` in the frontend
-5. **Make frontend changes:** Edit Vue files in `MyApp.Client/src`
-6. **Add new CRUD feature:**
-   - `npx okai init Feature`
-   - Edit `MyApp.ServiceModel/Feature.d.ts`
-   - `npx okai Feature.d.ts`
-   - `npm run migrate`
-
-Docs: [AutoQuery Dev Workflow](https://react-templates.net/docs/autoquery/dev-workflow)
-
-## Admin Features
-
-- `/admin-ui` - ServiceStack Admin UI (database, users, API explorer)
-- `/admin-ui/users` - User management (requires Admin role)
-- `/up` - Health check endpoint
-
-
-## Production Build & Deployment
-
-The production build process:
-
-1. Frontend build: `cd MyApp.Client && npm run build`
-   - Outputs to `MyApp.Client/dist/`
-
-2. Backend publish: `cd MyApp && dotnet publish`
-   - Copies frontend build to `wwwroot/`
-   - See publish target in [MyApp.csproj](MyApp/MyApp.csproj) lines 49-60
-
-The application uses Kamal for deployment (config in `.kamal/` directory).
+Pages that need the user to be signed in or have a role are listed in `Routes.guards` in [gateway.ts](MyApp.Client/src/lib/gateway.ts).
 
 ## Deployment
 
@@ -614,14 +232,3 @@ GitHub Actions workflows in `.github/workflows/` uses [Kamal for Deployments](ht
 - `release.yml` - Kamal deployment to production
 
 Configure `KAMAL_DEPLOY_HOST` in GitHub secrets for your hostname. Kamal config in `config/deploy.yml` derives service names from repository name.
-
-## API Documentation
-
-When running in development:
-- OpenAPI/Swagger UI: https://localhost:5001/swagger-ui/
-- ServiceStack metadata: https://localhost:5001/metadata
-- API Explorer: https://localhost:5001/ui
-
-## Live Demo
-
-Template demo available at: https://vue-spa.web-templates.io
